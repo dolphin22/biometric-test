@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Behavioral Biometrics Test - Touch, Mouse, Keyboard</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #111;
+      color: #ddd;
+    }
+    h1 { color: #0f0; }
+    .panel {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 15px 0;
+    }
+    #touch-info, #mouse-info, #keyboard-info {
+      font-family: monospace;
+      white-space: pre-wrap;
+      background: #000;
+      padding: 10px;
+      border-radius: 4px;
+      min-height: 80px;
+    }
+    canvas {
+      border: 1px solid #444;
+      background: #000;
+      margin: 10px 0;
+    }
+    .log { max-height: 300px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <h1>🧪 Behavioral Biometrics Test Tool</h1>
+  <p>Test on <strong>iOS Simulator</strong> vs Real Device. Open this page in Safari / WKWebView.</p>
+
+  <div class="panel">
+    <h2>📱 Touch Pressure (touch.force)</h2>
+    <div id="touch-info">Touch the screen and move your finger...</div>
+    <canvas id="touch-canvas" width="400" height="200"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>🖱️ Mouse Movement</h2>
+    <canvas id="mouse-canvas" width="600" height="300"></canvas>
+    <div id="mouse-info">Move your mouse...</div>
+  </div>
+
+  <div class="panel">
+    <h2>⌨️ Keystrokes & Timing</h2>
+    <input type="text" id="test-input" placeholder="Type here..." style="width:100%; padding:10px; font-size:16px;">
+    <div id="keyboard-info" class="log"></div>
+  </div>
+
+  <div class="panel">
+    <h2>📋 Copy & Paste Detection</h2>
+    <textarea id="paste-area" placeholder="Try copying and pasting text here..." style="width:100%; height:80px;"></textarea>
+    <div id="clipboard-info" class="log"></div>
+  </div>
+
+  <script>
+    // ============== TOUCH FORCE ==============
+    const touchInfo = document.getElementById('touch-info');
+    const touchCanvas = document.getElementById('touch-canvas');
+    const tCtx = touchCanvas.getContext('2d');
+    let pressureHistory = [];
+
+    function updateTouch(e) {
+      if (!e.touches || e.touches.length === 0) return;
+      const touch = e.touches[0];
+      const force = typeof touch.force !== 'undefined' ? touch.force.toFixed(3) : 'Not supported';
+
+      touchInfo.textContent = `Force: ${force}\nTimestamp: ${Date.now()}\nTouches: ${e.touches.length}`;
+
+      // Graph
+      pressureHistory.push(parseFloat(force));
+      if (pressureHistory.length > 100) pressureHistory.shift();
+
+      tCtx.clearRect(0, 0, touchCanvas.width, touchCanvas.height);
+      tCtx.beginPath();
+      tCtx.strokeStyle = '#0f0';
+      for (let i = 0; i < pressureHistory.length; i++) {
+        const x = (i / pressureHistory.length) * touchCanvas.width;
+        const y = touchCanvas.height - (pressureHistory[i] * touchCanvas.height);
+        i === 0 ? tCtx.moveTo(x, y) : tCtx.lineTo(x, y);
+      }
+      tCtx.stroke();
+    }
+
+    document.addEventListener('touchstart', updateTouch, { passive: true });
+    document.addEventListener('touchmove', updateTouch, { passive: true });
+    document.addEventListener('touchend', () => {
+      touchInfo.textContent += '\nTouch ended';
+    });
+
+    // ============== MOUSE MOVEMENT ==============
+    const mouseCanvas = document.getElementById('mouse-canvas');
+    const mCtx = mouseCanvas.getContext('2d');
+    let lastX = 0, lastY = 0, lastTime = Date.now();
+    let mousePoints = [];
+
+    document.addEventListener('mousemove', (e) => {
+      const now = Date.now();
+      const dt = now - lastTime || 1;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      const distance = Math.sqrt(dx*dx + dy*dy);
+      const velocity = (distance / dt).toFixed(2);
+
+      mousePoints.push({x: e.clientX % mouseCanvas.width, y: e.clientY % mouseCanvas.height, v: parseFloat(velocity)});
+
+      if (mousePoints.length > 200) mousePoints.shift();
+
+      // Draw trail
+      mCtx.clearRect(0, 0, mouseCanvas.width, mouseCanvas.height);
+      mCtx.strokeStyle = '#00f';
+      mCtx.beginPath();
+      mousePoints.forEach((p, i) => {
+        i === 0 ? mCtx.moveTo(p.x, p.y) : mCtx.lineTo(p.x, p.y);
+      });
+      mCtx.stroke();
+
+      document.getElementById('mouse-info').textContent = 
+        `Position: (${e.clientX}, ${e.clientY})\n` +
+        `Velocity: ${velocity} px/ms\n` +
+        `Events: ${mousePoints.length}`;
+      
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastTime = now;
+    });
+
+    // ============== KEYSTROKES ==============
+    const kbInfo = document.getElementById('keyboard-info');
+    let lastKeyTime = Date.now();
+    let keyLog = [];
+
+    document.getElementById('test-input').addEventListener('keydown', (e) => {
+      const now = Date.now();
+      const interval = now - lastKeyTime;
+      
+      keyLog.push(`${e.key} [${interval}ms]`);
+      if (keyLog.length > 15) keyLog.shift();
+
+      kbInfo.textContent = keyLog.join('\n');
+      lastKeyTime = now;
+    });
+
+    // ============== COPY & PASTE ==============
+    const clipInfo = document.getElementById('clipboard-info');
+
+    document.getElementById('paste-area').addEventListener('paste', (e) => {
+      const pasted = e.clipboardData.getData('text');
+      clipInfo.innerHTML += `<strong style="color:#ff0;">PASTE DETECTED:</strong> "${pasted.substring(0, 50)}..."<br>`;
+      clipInfo.scrollTop = clipInfo.scrollHeight;
+    });
+
+    document.addEventListener('copy', () => {
+      clipInfo.innerHTML += `<strong style="color:#0f0;">COPY DETECTED</strong><br>`;
+      clipInfo.scrollTop = clipInfo.scrollHeight;
+    });
+
+    // Initial message
+    console.log("%cBehavioral Test Page Loaded - Test on Simulator vs Real Device", "color:#0f0; font-size:14px");
+  </script>
+</body>
+</html>
